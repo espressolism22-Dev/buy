@@ -4,6 +4,8 @@
   const STORAGE_KEYS = {
     ORDER: 'foodOrderApp_order_v1',
     CUSTOM_MENUS: 'foodOrderApp_customMenus_v1',
+    MENU_OVERRIDES: 'foodOrderApp_menuOverrides_v1',
+    DELETED_MENUS: 'foodOrderApp_deletedMenus_v1',
   };
 
   const CATEGORY_EMOJIS = {
@@ -38,9 +40,12 @@
   // Application State
   let order = [];
   let customMenus = [];
+  let menuOverrides = {};
+  let deletedPresetIds = [];
   let selectedCategory = 'ทั้งหมด';
   let searchQuery = '';
   let editingMenuId = null;
+  let editReturnTab = 'custom';
 
   // DOM Elements
   const tabButtons = document.querySelectorAll('.mode-tab');
@@ -75,18 +80,30 @@
   const savedCustomList = document.getElementById('savedCustomList');
 
   const statMenuCount = document.getElementById('statMenuCount');
-  const statDishCount = document.getElementById('statDishCount');
-  const statAvgPrice = document.getElementById('statAvgPrice');
   const statTotalPrice = document.getElementById('statTotalPrice');
-  const mobileCartCount = document.getElementById('mobileCartCount');
-  const scrollToOrderBtn = document.getElementById('scrollToOrderBtn');
-  const orderSection = document.getElementById('orderSection');
+  const headerCartCount = document.getElementById('headerCartCount');
+  const openOrderModalBtn = document.getElementById('openOrderModalBtn');
+  const expandOrderBtn = document.getElementById('expandOrderBtn');
+  const openModalFromFooterBtn = document.getElementById('openModalFromFooterBtn');
   const orderList = document.getElementById('orderList');
   const emptyOrderState = document.getElementById('emptyOrderState');
   const orderFooter = document.getElementById('orderFooter');
   const clearOrderBtn = document.getElementById('clearOrderBtn');
   const copyOrderBtn = document.getElementById('copyOrderBtn');
   const toastContainer = document.getElementById('toastContainer');
+
+  const orderModal = document.getElementById('orderModal');
+  const closeOrderModalBtn = document.getElementById('closeOrderModalBtn');
+  const modalOrderDate = document.getElementById('modalOrderDate');
+  const modalOrderList = document.getElementById('modalOrderList');
+  const modalEmptyState = document.getElementById('modalEmptyState');
+  const modalSummary = document.getElementById('modalSummary');
+  const modalMenuCount = document.getElementById('modalMenuCount');
+  const modalTotalPrice = document.getElementById('modalTotalPrice');
+  const modalFooter = document.getElementById('modalFooter');
+  const captureOrderBtn = document.getElementById('captureOrderBtn');
+  const modalCopyBtn = document.getElementById('modalCopyBtn');
+  const modalClearBtn = document.getElementById('modalClearBtn');
 
   // Utilities
   function escapeHtml(str) {
@@ -156,6 +173,21 @@
             }));
         }
       }
+      const savedOverrides = localStorage.getItem(STORAGE_KEYS.MENU_OVERRIDES);
+      if (savedOverrides) {
+        const parsedOverrides = JSON.parse(savedOverrides);
+        if (parsedOverrides && typeof parsedOverrides === 'object' && !Array.isArray(parsedOverrides)) {
+          menuOverrides = parsedOverrides;
+        }
+      }
+
+      const savedDeleted = localStorage.getItem(STORAGE_KEYS.DELETED_MENUS);
+      if (savedDeleted) {
+        const parsedDeleted = JSON.parse(savedDeleted);
+        if (Array.isArray(parsedDeleted)) {
+          deletedPresetIds = parsedDeleted.map(String);
+        }
+      }
     } catch (err) {
       console.warn('ไม่สามารถอ่านข้อมูลจาก localStorage ได้:', err);
     }
@@ -165,18 +197,32 @@
     try {
       localStorage.setItem(STORAGE_KEYS.ORDER, JSON.stringify(order));
       localStorage.setItem(STORAGE_KEYS.CUSTOM_MENUS, JSON.stringify(customMenus));
+      localStorage.setItem(STORAGE_KEYS.MENU_OVERRIDES, JSON.stringify(menuOverrides));
+      localStorage.setItem(STORAGE_KEYS.DELETED_MENUS, JSON.stringify(deletedPresetIds));
     } catch (err) {
       console.warn('ไม่สามารถบันทึกข้อมูลลง localStorage ได้:', err);
     }
   }
 
   function getAllMenus() {
-    return [...customMenus, ...PRESET_MENUS];
+    const resolvedPresets = PRESET_MENUS
+      .filter((preset) => !deletedPresetIds.includes(preset.id))
+      .map((preset) => {
+        const override = menuOverrides[preset.id];
+        if (!override) return preset;
+        return {
+          ...preset,
+          name: typeof override.name === 'string' && override.name.trim() ? override.name.trim() : preset.name,
+          price: Number(override.price) > 0 ? Number(override.price) : preset.price,
+          category: override.category || preset.category,
+        };
+      });
+    return [...customMenus, ...resolvedPresets];
   }
 
   function getCategories() {
     const base = ['ทั้งหมด', 'อาหารจานเดียว', 'กับข้าวและยำ', 'ของทานเล่น', 'เครื่องดื่ม', 'ของหวาน'];
-    const extra = customMenus
+    const extra = getAllMenus()
       .map((m) => m.category)
       .filter((c) => c && !base.includes(c));
     return [...base, ...new Set(extra)];
@@ -299,16 +345,17 @@
     return newMenu;
   }
 
-  function startEditCustomMenu(menuId) {
-    const menu = customMenus.find((m) => m.id === menuId);
+  function startEditMenu(menuId, returnTab = 'custom') {
+    const menu = getAllMenus().find((m) => m.id === menuId);
     if (!menu) return;
 
     editingMenuId = menu.id;
+    editReturnTab = returnTab;
     switchTab('custom');
 
     customFormCard.classList.add('is-editing');
     editModeBadge.classList.remove('hidden');
-    customFormTitle.textContent = 'แก้ไขเมนูที่เพิ่มไว้';
+    customFormTitle.textContent = 'แก้ไขเมนูอาหาร';
     customFormDesc.textContent = `กำลังแก้ไข "${menu.name}" สามารถเปลี่ยนชื่อ ราคา หรือหมวดหมู่ได้`;
     customNameInput.value = menu.name;
     customPriceInput.value = String(menu.price);
@@ -320,46 +367,56 @@
     saveToMenuLabel.classList.add('hidden');
     saveOnlyToMenuBtn.classList.add('hidden');
     cancelEditBtn.classList.remove('hidden');
-    customSubmitBtn.innerHTML = '<span>💾 บันทึกการแก้ไข</span>';
+    customSubmitBtn.textContent = 'บันทึกการแก้ไข';
 
     customFormCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
     customNameInput.focus();
   }
 
-  function cancelEditCustomMenu() {
+  function cancelEditMenu(shouldReturn = false) {
+    const targetTab = editReturnTab;
     editingMenuId = null;
+    editReturnTab = 'custom';
     customFormCard.classList.remove('is-editing');
     editModeBadge.classList.add('hidden');
     customFormTitle.textContent = 'เพิ่มชื่อเมนูและราคาด้วยตนเอง';
     customFormDesc.textContent =
-      'กรอกรายละเอียดเมนูที่ต้องการ สามารถเพิ่มลงรายการสั่งทันที หรือบันทึกเก็บไว้ในเมนูร้านได้';
+      'กรอกรายละเอียดเมนูเพื่อเพิ่มลงรายการสั่ง หรือบันทึกเก็บไว้ใช้ภายหลัง';
 
     customQtyGroup.classList.remove('hidden');
     saveToMenuLabel.classList.remove('hidden');
     saveOnlyToMenuBtn.classList.remove('hidden');
     cancelEditBtn.classList.add('hidden');
-    customSubmitBtn.innerHTML = '<span>➕ เพิ่มลงรายการสั่ง</span>';
+    customSubmitBtn.textContent = 'เพิ่มลงรายการสั่ง';
 
     resetCustomForm();
+    if (shouldReturn && targetTab) {
+      switchTab(targetTab);
+    }
   }
 
-  function updateCustomMenuRecord(menuId, name, price, category) {
-    const menu = customMenus.find((m) => m.id === menuId);
-    if (!menu) return false;
+  function updateMenuRecord(menuId, name, price, category) {
+    const currentMenu = getAllMenus().find((m) => m.id === menuId);
+    if (!currentMenu) return false;
 
-    const oldName = menu.name;
-    const oldPrice = Number(menu.price);
+    const oldName = currentMenu.name;
+    const oldPrice = Number(currentMenu.price);
 
-    menu.name = name;
-    menu.price = price;
-    menu.category = category;
-    menu.emoji = CATEGORY_EMOJIS[category] || '✨';
+    const customMatch = customMenus.find((m) => m.id === menuId);
+    if (customMatch) {
+      customMatch.name = name;
+      customMatch.price = price;
+      customMatch.category = category;
+      customMatch.emoji = CATEGORY_EMOJIS[category] || '✨';
+    } else {
+      menuOverrides[menuId] = { name, price, category };
+    }
 
     // Sync matching item in current order if present
     order.forEach((item) => {
       if (
         item.id === menuId ||
-        (item.isCustom && item.name.toLowerCase() === oldName.toLowerCase() && Number(item.price) === oldPrice)
+        (item.name.toLowerCase() === oldName.toLowerCase() && Number(item.price) === oldPrice)
       ) {
         item.name = name;
         item.price = price;
@@ -370,24 +427,29 @@
     return true;
   }
 
-  function deleteSavedCustomMenu(menuId) {
-    const idx = customMenus.findIndex((m) => m.id === menuId);
-    if (idx === -1) return;
+  function deleteMenu(menuId) {
+    const target = getAllMenus().find((m) => m.id === menuId);
+    if (!target) return;
 
-    const target = customMenus[idx];
     if (!window.confirm(`ต้องการลบเมนู "${target.name}" ออกจากรายการเมนูใช่หรือไม่?`)) {
       return;
     }
 
-    customMenus.splice(idx, 1);
+    const customIdx = customMenus.findIndex((m) => m.id === menuId);
+    if (customIdx !== -1) {
+      customMenus.splice(customIdx, 1);
+    } else if (!deletedPresetIds.includes(menuId)) {
+      deletedPresetIds.push(menuId);
+      delete menuOverrides[menuId];
+    }
 
     if (editingMenuId === menuId) {
-      cancelEditCustomMenu();
+      cancelEditMenu(false);
     }
 
     saveToStorage();
     renderAll();
-    showToast(`ลบ "${target.name}" ออกจากเมนูที่บันทึกไว้แล้ว`);
+    showToast(`ลบ "${target.name}" ออกจากเมนูแล้ว`);
   }
 
   function resetCustomForm() {
@@ -448,37 +510,25 @@
           <article class="menu-card ${qtyInCart > 0 ? 'in-cart' : ''}" data-menu-id="${escapeHtml(menu.id)}">
             <div>
               <div class="menu-card-top">
-                <div class="menu-emoji" aria-hidden="true">${escapeHtml(menu.emoji || '🍽️')}</div>
-                <div class="menu-badges">
-                  <span class="menu-cat-tag">${escapeHtml(menu.category)}</span>
-                  ${
-                    menu.isCustom
-                      ? `
-                        <div class="menu-custom-controls">
-                          <span class="custom-tag">เพิ่มเอง</span>
-                          <button
-                            type="button"
-                            class="btn-card-mini"
-                            data-action="edit-custom-menu"
-                            data-menu-id="${escapeHtml(menu.id)}"
-                            title="แก้ไขเมนูนี้"
-                            aria-label="แก้ไข ${escapeHtml(menu.name)}"
-                          >✏️</button>
-                          <button
-                            type="button"
-                            class="btn-card-mini delete"
-                            data-action="delete-custom-menu"
-                            data-menu-id="${escapeHtml(menu.id)}"
-                            title="ลบเมนูนี้"
-                            aria-label="ลบ ${escapeHtml(menu.name)}"
-                          >🗑️</button>
-                        </div>
-                      `
-                      : ''
-                  }
+                <span class="menu-cat-tag">${escapeHtml(menu.category)}</span>
+                <div class="menu-custom-controls">
+                  <button
+                    type="button"
+                    class="btn-card-link"
+                    data-action="edit-menu"
+                    data-menu-id="${escapeHtml(menu.id)}"
+                    aria-label="แก้ไข ${escapeHtml(menu.name)}"
+                  >แก้ไข</button>
+                  <button
+                    type="button"
+                    class="btn-card-link delete"
+                    data-action="delete-menu"
+                    data-menu-id="${escapeHtml(menu.id)}"
+                    aria-label="ลบ ${escapeHtml(menu.name)}"
+                  >ลบ</button>
                 </div>
               </div>
-              <div class="menu-info" style="margin-top: 10px;">
+              <div class="menu-info">
                 <h3>${escapeHtml(menu.name)}</h3>
                 <div class="menu-price">${formatMoney(menu.price)}</div>
               </div>
@@ -496,7 +546,7 @@
                   `
                   : `
                     <button type="button" class="btn-add-menu" data-action="add-menu" data-menu-id="${escapeHtml(menu.id)}">
-                      + เพิ่มลงรายการ
+                      + เพิ่ม
                     </button>
                   `
               }
@@ -524,13 +574,13 @@
         (menu) => `
           <div class="saved-custom-item">
             <div class="saved-custom-info">
-              <div class="saved-custom-name">${escapeHtml(menu.emoji)} ${escapeHtml(menu.name)}</div>
-              <div class="saved-custom-meta">${formatMoney(menu.price)} • ${escapeHtml(menu.category)}</div>
+              <div class="saved-custom-name">${escapeHtml(menu.name)}</div>
+              <div class="saved-custom-meta">${formatMoney(menu.price)} · ${escapeHtml(menu.category)}</div>
             </div>
             <div class="saved-custom-actions">
               <button
                 type="button"
-                class="btn btn-secondary btn-sm"
+                class="btn-subtle"
                 data-action="quick-order-custom"
                 data-menu-id="${escapeHtml(menu.id)}"
               >
@@ -538,23 +588,21 @@
               </button>
               <button
                 type="button"
-                class="btn-icon"
+                class="btn-subtle"
                 data-action="edit-custom-menu"
                 data-menu-id="${escapeHtml(menu.id)}"
-                title="แก้ไขเมนูนี้"
                 aria-label="แก้ไข ${escapeHtml(menu.name)}"
               >
-                ✏️
+                แก้ไข
               </button>
               <button
                 type="button"
-                class="btn-icon delete"
+                class="btn-subtle delete"
                 data-action="delete-custom-menu"
                 data-menu-id="${escapeHtml(menu.id)}"
-                title="ลบออกจากเมนูที่บันทึกไว้"
                 aria-label="ลบ ${escapeHtml(menu.name)}"
               >
-                🗑️
+                ลบ
               </button>
             </div>
           </div>
@@ -565,27 +613,26 @@
 
   function renderSummaryAndOrder() {
     const menuCount = order.length;
-    const dishCount = order.reduce((sum, item) => sum + item.qty, 0);
     const totalPrice = order.reduce((sum, item) => sum + item.price * item.qty, 0);
-    const avgPrice = dishCount > 0 ? totalPrice / dishCount : 0;
 
     statMenuCount.textContent = menuCount.toLocaleString('th-TH');
-    statDishCount.textContent = dishCount.toLocaleString('th-TH');
-    statAvgPrice.textContent = formatMoney(avgPrice, dishCount > 0 && !Number.isInteger(avgPrice));
     statTotalPrice.textContent = formatMoney(totalPrice);
-    mobileCartCount.textContent = dishCount.toLocaleString('th-TH');
+    headerCartCount.textContent = menuCount.toLocaleString('th-TH');
 
     if (order.length === 0) {
       orderList.innerHTML = '';
       emptyOrderState.classList.remove('hidden');
       orderFooter.classList.add('hidden');
       clearOrderBtn.classList.add('hidden');
+      expandOrderBtn.classList.add('hidden');
+      renderOrderModal(menuCount, totalPrice);
       return;
     }
 
     emptyOrderState.classList.add('hidden');
     orderFooter.classList.remove('hidden');
     clearOrderBtn.classList.remove('hidden');
+    expandOrderBtn.classList.remove('hidden');
 
     orderList.innerHTML = order
       .map((item) => {
@@ -599,13 +646,13 @@
               </div>
               <button
                 type="button"
-                class="btn-icon delete"
+                class="btn-remove-order"
                 data-action="remove-order"
                 data-order-id="${escapeHtml(item.id)}"
                 title="ลบรายการนี้"
                 aria-label="ลบ ${escapeHtml(item.name)}"
               >
-                🗑️
+                ×
               </button>
             </div>
             <div class="order-item-bottom">
@@ -632,6 +679,281 @@
         `;
       })
       .join('');
+
+    renderOrderModal(menuCount, totalPrice);
+  }
+
+  function formatThaiDateTime(date = new Date()) {
+    return date.toLocaleString('th-TH', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  }
+
+  function renderOrderModal(menuCount, totalPrice) {
+    modalOrderDate.textContent = formatThaiDateTime();
+
+    if (order.length === 0) {
+      modalOrderList.innerHTML = '';
+      modalEmptyState.classList.remove('hidden');
+      modalSummary.classList.add('hidden');
+      modalFooter.classList.add('hidden');
+      return;
+    }
+
+    modalEmptyState.classList.add('hidden');
+    modalSummary.classList.remove('hidden');
+    modalFooter.classList.remove('hidden');
+
+    modalMenuCount.textContent = `${menuCount.toLocaleString('th-TH')} รายการ`;
+    modalTotalPrice.textContent = formatMoney(totalPrice);
+
+    modalOrderList.innerHTML = order
+      .map((item, idx) => {
+        const subtotal = item.price * item.qty;
+        return `
+          <div class="modal-order-item">
+            <div class="modal-order-left">
+              <span class="modal-order-num">${idx + 1}</span>
+              <div class="modal-order-info">
+                <div class="modal-order-name">${escapeHtml(item.name)}</div>
+                <div class="modal-order-meta">${formatMoney(item.price)} / จาน</div>
+              </div>
+            </div>
+            <div class="modal-order-right">
+              <div class="order-qty-group">
+                <button
+                  type="button"
+                  class="order-qty-btn"
+                  data-action="dec-order"
+                  data-order-id="${escapeHtml(item.id)}"
+                  aria-label="ลดจำนวน"
+                >−</button>
+                <span class="order-qty-num">${item.qty}</span>
+                <button
+                  type="button"
+                  class="order-qty-btn"
+                  data-action="inc-order"
+                  data-order-id="${escapeHtml(item.id)}"
+                  aria-label="เพิ่มจำนวน"
+                >+</button>
+              </div>
+              <div class="modal-order-subtotal">${formatMoney(subtotal)}</div>
+              <button
+                type="button"
+                class="btn-remove-order"
+                data-action="remove-order"
+                data-order-id="${escapeHtml(item.id)}"
+                title="ลบรายการนี้"
+                aria-label="ลบ ${escapeHtml(item.name)}"
+              >
+                ×
+              </button>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  function openOrderModal() {
+    modalOrderDate.textContent = formatThaiDateTime();
+    orderModal.classList.remove('hidden');
+    document.body.classList.add('modal-open');
+  }
+
+  function closeOrderModal() {
+    orderModal.classList.add('hidden');
+    document.body.classList.remove('modal-open');
+  }
+
+  function wrapCanvasText(ctx, text, maxWidth) {
+    const chars = Array.from(String(text));
+    const lines = [];
+    let currentLine = '';
+
+    for (const ch of chars) {
+      const testLine = currentLine + ch;
+      if (ctx.measureText(testLine).width > maxWidth && currentLine) {
+        lines.push(currentLine);
+        currentLine = ch;
+      } else {
+        currentLine = testLine;
+      }
+    }
+    if (currentLine) {
+      lines.push(currentLine);
+    }
+    return lines.length > 0 ? lines : [''];
+  }
+
+  function drawRoundedRect(ctx, x, y, width, height, radius) {
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.lineTo(x + width - radius, y);
+    ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+    ctx.lineTo(x + width, y + height - radius);
+    ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+    ctx.lineTo(x + radius, y + height);
+    ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+    ctx.lineTo(x, y + radius);
+    ctx.quadraticCurveTo(x, y, x + radius, y);
+    ctx.closePath();
+  }
+
+  function captureOrderAsImage() {
+    if (order.length === 0) return;
+
+    const scale = 2;
+    const width = 560;
+    const padX = 32;
+    const contentWidth = width - padX * 2;
+    const fontFamily = '"Prompt", "Segoe UI", Tahoma, sans-serif';
+
+    const measureCanvas = document.createElement('canvas');
+    const mCtx = measureCanvas.getContext('2d');
+    mCtx.font = `500 17px ${fontFamily}`;
+
+    const preparedItems = order.map((item, idx) => {
+      const nameLines = wrapCanvasText(mCtx, `${idx + 1}. ${item.name}`, contentWidth - 130);
+      const rowHeight = Math.max(46, nameLines.length * 24 + 26);
+      return {
+        item,
+        nameLines,
+        rowHeight,
+        subtotal: item.price * item.qty,
+      };
+    });
+
+    const headerHeight = 104;
+    const listHeight = preparedItems.reduce((sum, entry) => sum + entry.rowHeight, 0);
+    const summaryHeight = 124;
+    const footerPad = 34;
+    const totalHeight = headerHeight + listHeight + summaryHeight + footerPad;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width * scale;
+    canvas.height = totalHeight * scale;
+    const ctx = canvas.getContext('2d');
+    ctx.scale(scale, scale);
+
+    // Background
+    ctx.fillStyle = '#f5f9f6';
+    ctx.fillRect(0, 0, width, totalHeight);
+
+    // Outer white card
+    drawRoundedRect(ctx, 16, 16, width - 32, totalHeight - 32, 16);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.strokeStyle = '#dce9df';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Header
+    ctx.fillStyle = '#1f2e25';
+    ctx.font = `600 22px ${fontFamily}`;
+    ctx.textAlign = 'left';
+    ctx.fillText('สรุปรายการสั่งอาหาร', padX, 58);
+
+    ctx.fillStyle = '#5f7568';
+    ctx.font = `400 13px ${fontFamily}`;
+    ctx.fillText(formatThaiDateTime(), padX, 82);
+
+    // Header divider
+    ctx.strokeStyle = '#dce9df';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(padX, headerHeight);
+    ctx.lineTo(width - padX, headerHeight);
+    ctx.stroke();
+
+    // Items
+    let y = headerHeight;
+    preparedItems.forEach((entry, idx) => {
+      const topY = y + 24;
+
+      ctx.fillStyle = '#1f2e25';
+      ctx.font = `500 16px ${fontFamily}`;
+      ctx.textAlign = 'left';
+      entry.nameLines.forEach((line, lineIdx) => {
+        ctx.fillText(line, padX, topY + lineIdx * 23);
+      });
+
+      const metaY = topY + (entry.nameLines.length - 1) * 23 + 20;
+      ctx.fillStyle = '#5f7568';
+      ctx.font = `400 13px ${fontFamily}`;
+      ctx.fillText(`${formatMoney(entry.item.price)} × ${entry.item.qty} จาน`, padX + 18, metaY);
+
+      ctx.fillStyle = '#1f2e25';
+      ctx.font = `600 16px ${fontFamily}`;
+      ctx.textAlign = 'right';
+      ctx.fillText(formatMoney(entry.subtotal), width - padX, topY);
+
+      y += entry.rowHeight;
+      if (idx < preparedItems.length - 1) {
+        ctx.strokeStyle = '#edf4ef';
+        ctx.beginPath();
+        ctx.moveTo(padX, y);
+        ctx.lineTo(width - padX, y);
+        ctx.stroke();
+      }
+    });
+
+    // Summary Box
+    const summaryTop = y + 16;
+    const totalPrice = order.reduce((sum, item) => sum + item.price * item.qty, 0);
+
+    drawRoundedRect(ctx, padX, summaryTop, contentWidth, 96, 12);
+    ctx.fillStyle = '#f5f9f6';
+    ctx.fill();
+    ctx.strokeStyle = '#dce9df';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.fillStyle = '#5f7568';
+    ctx.font = `400 14px ${fontFamily}`;
+    ctx.textAlign = 'left';
+    ctx.fillText('จำนวนเมนู', padX + 16, summaryTop + 28);
+
+    ctx.fillStyle = '#1f2e25';
+    ctx.font = `500 14px ${fontFamily}`;
+    ctx.textAlign = 'right';
+    ctx.fillText(`${order.length.toLocaleString('th-TH')} รายการ`, width - padX - 16, summaryTop + 28);
+
+    // Total line inside summary box
+    const totalLineY = summaryTop + 46;
+    ctx.strokeStyle = '#dce9df';
+    ctx.beginPath();
+    ctx.moveTo(padX + 16, totalLineY);
+    ctx.lineTo(width - padX - 16, totalLineY);
+    ctx.stroke();
+
+    ctx.fillStyle = '#1f2e25';
+    ctx.font = `600 16px ${fontFamily}`;
+    ctx.textAlign = 'left';
+    ctx.fillText('ยอดรวมทั้งหมด', padX + 16, totalLineY + 32);
+
+    ctx.fillStyle = '#498360';
+    ctx.font = `700 22px ${fontFamily}`;
+    ctx.textAlign = 'right';
+    ctx.fillText(formatMoney(totalPrice), width - padX - 16, totalLineY + 33);
+
+    // Download PNG
+    const now = new Date();
+    const pad2 = (n) => String(n).padStart(2, '0');
+    const filename = `order-${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}-${pad2(now.getHours())}${pad2(now.getMinutes())}.png`;
+
+    const link = document.createElement('a');
+    link.download = filename;
+    link.href = canvas.toDataURL('image/png');
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    showToast('บันทึกภาพรายการสั่งอาหารแล้ว');
   }
 
   function renderAll() {
@@ -661,12 +983,10 @@
   function copyOrderSummary() {
     if (order.length === 0) return;
 
-    const dishCount = order.reduce((sum, item) => sum + item.qty, 0);
     const totalPrice = order.reduce((sum, item) => sum + item.price * item.qty, 0);
-    const avgPrice = dishCount > 0 ? totalPrice / dishCount : 0;
 
     const lines = [
-      '📋 สรุปรายการสั่งอาหาร',
+      'สรุปรายการสั่งอาหาร',
       '------------------------',
       ...order.map(
         (item, i) =>
@@ -674,8 +994,6 @@
       ),
       '------------------------',
       `จำนวนเมนู: ${order.length} รายการ`,
-      `จำนวนจาน: ${dishCount} จาน`,
-      `ราคาเฉลี่ย: ${formatMoney(avgPrice, !Number.isInteger(avgPrice))} / จาน`,
       `ยอดรวมทั้งหมด: ${formatMoney(totalPrice)}`,
     ];
     const summaryText = lines.join('\n');
@@ -759,10 +1077,10 @@
       updateOrderQty(btn.dataset.orderId, 1);
     } else if (action === 'dec-menu') {
       updateOrderQty(btn.dataset.orderId, -1);
-    } else if (action === 'edit-custom-menu') {
-      startEditCustomMenu(btn.dataset.menuId);
-    } else if (action === 'delete-custom-menu') {
-      deleteSavedCustomMenu(btn.dataset.menuId);
+    } else if (action === 'edit-menu') {
+      startEditMenu(btn.dataset.menuId, 'preset');
+    } else if (action === 'delete-menu') {
+      deleteMenu(btn.dataset.menuId);
     }
   });
 
@@ -782,8 +1100,8 @@
     if (!isValid) return;
 
     if (editingMenuId) {
-      updateCustomMenuRecord(editingMenuId, name, price, category);
-      cancelEditCustomMenu();
+      updateMenuRecord(editingMenuId, name, price, category);
+      cancelEditMenu(true);
       renderAll();
       showToast(`บันทึกการแก้ไข "${name}" แล้ว`);
       return;
@@ -807,7 +1125,7 @@
   });
 
   cancelEditBtn.addEventListener('click', () => {
-    cancelEditCustomMenu();
+    cancelEditMenu(true);
   });
 
   saveOnlyToMenuBtn.addEventListener('click', () => {
@@ -832,13 +1150,13 @@
         showToast(`เพิ่ม "${menu.name}" ลงรายการแล้ว`);
       }
     } else if (btn.dataset.action === 'edit-custom-menu') {
-      startEditCustomMenu(menuId);
+      startEditMenu(menuId, 'custom');
     } else if (btn.dataset.action === 'delete-custom-menu') {
-      deleteSavedCustomMenu(menuId);
+      deleteMenu(menuId);
     }
   });
 
-  orderList.addEventListener('click', (e) => {
+  function handleOrderListClick(e) {
     const btn = e.target.closest('button[data-action]');
     if (!btn) return;
 
@@ -852,13 +1170,32 @@
     } else if (action === 'remove-order') {
       removeOrderItem(orderId);
     }
-  });
+  }
+
+  orderList.addEventListener('click', handleOrderListClick);
+  modalOrderList.addEventListener('click', handleOrderListClick);
 
   clearOrderBtn.addEventListener('click', clearAllOrder);
+  modalClearBtn.addEventListener('click', clearAllOrder);
   copyOrderBtn.addEventListener('click', copyOrderSummary);
+  modalCopyBtn.addEventListener('click', copyOrderSummary);
+  captureOrderBtn.addEventListener('click', captureOrderAsImage);
 
-  scrollToOrderBtn.addEventListener('click', () => {
-    orderSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  openOrderModalBtn.addEventListener('click', openOrderModal);
+  expandOrderBtn.addEventListener('click', openOrderModal);
+  openModalFromFooterBtn.addEventListener('click', openOrderModal);
+  closeOrderModalBtn.addEventListener('click', closeOrderModal);
+
+  orderModal.addEventListener('click', (e) => {
+    if (e.target === orderModal) {
+      closeOrderModal();
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !orderModal.classList.contains('hidden')) {
+      closeOrderModal();
+    }
   });
 
   // Init
