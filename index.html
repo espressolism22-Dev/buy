@@ -95,10 +95,13 @@
 
       <!-- Panel 2: Add Custom Menu -->
       <div class="tab-panel" id="panelCustom" role="tabpanel" aria-labelledby="tabCustom">
-        <div class="card custom-form-card">
+        <div class="card custom-form-card" id="customFormCard">
           <div class="section-heading">
-            <h2>เพิ่มชื่อเมนูและราคาด้วยตนเอง</h2>
-            <p>กรอกรายละเอียดเมนูที่ต้องการ สามารถเพิ่มลงรายการสั่งทันที หรือบันทึกเก็บไว้ในเมนูร้านได้</p>
+            <div class="section-heading-row">
+              <h2 id="customFormTitle">เพิ่มชื่อเมนูและราคาด้วยตนเอง</h2>
+              <span class="edit-mode-badge hidden" id="editModeBadge">กำลังแก้ไขเมนู</span>
+            </div>
+            <p id="customFormDesc">กรอกรายละเอียดเมนูที่ต้องการ สามารถเพิ่มลงรายการสั่งทันที หรือบันทึกเก็บไว้ในเมนูร้านได้</p>
           </div>
 
           <form id="customMenuForm" novalidate>
@@ -129,7 +132,7 @@
                 <span class="field-error" id="customPriceError"></span>
               </div>
 
-              <div class="form-group">
+              <div class="form-group" id="customQtyGroup">
                 <label for="customQty">จำนวน (จาน/แก้ว)</label>
                 <div class="qty-input-group">
                   <button type="button" class="qty-btn" id="customQtyMinus" aria-label="ลดจำนวน">−</button>
@@ -151,17 +154,20 @@
               </div>
             </div>
 
-            <label class="checkbox-label">
+            <label class="checkbox-label" id="saveToMenuLabel">
               <input type="checkbox" id="saveToMenuCheckbox" checked>
               <span>บันทึกเมนูนี้เก็บไว้ในหน้า "เลือกจากเมนูอาหาร" ด้วย</span>
             </label>
 
             <div class="form-actions">
-              <button type="submit" class="btn btn-primary btn-lg">
+              <button type="submit" class="btn btn-primary btn-lg" id="customSubmitBtn">
                 <span>➕ เพิ่มลงรายการสั่ง</span>
               </button>
               <button type="button" class="btn btn-secondary" id="saveOnlyToMenuBtn">
                 <span>💾 บันทึกเฉพาะในเมนู</span>
+              </button>
+              <button type="button" class="btn btn-secondary hidden" id="cancelEditBtn">
+                <span>✕ ยกเลิกการแก้ไข</span>
               </button>
             </div>
           </form>

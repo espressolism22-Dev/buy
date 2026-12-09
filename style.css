@@ -400,6 +400,39 @@ select {
   font-weight: 500;
 }
 
+.menu-custom-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.btn-card-mini {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: all var(--transition);
+}
+
+.btn-card-mini:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.btn-card-mini.delete:hover {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
 .menu-info h3 {
   font-size: 0.98rem;
   font-weight: 600;
@@ -481,10 +514,34 @@ select {
 .custom-form-card {
   padding: 22px;
   margin-bottom: 18px;
+  transition: border-color var(--transition), box-shadow var(--transition);
+}
+
+.custom-form-card.is-editing {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px rgba(224, 79, 22, 0.16);
 }
 
 .section-heading {
   margin-bottom: 18px;
+}
+
+.section-heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.edit-mode-badge {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--primary);
+  background: var(--primary-soft);
+  border: 1px solid rgba(224, 79, 22, 0.3);
+  padding: 3px 10px;
+  border-radius: 999px;
 }
 
 .section-heading h2 {

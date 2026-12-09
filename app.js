@@ -40,6 +40,7 @@
   let customMenus = [];
   let selectedCategory = 'ทั้งหมด';
   let searchQuery = '';
+  let editingMenuId = null;
 
   // DOM Elements
   const tabButtons = document.querySelectorAll('.mode-tab');
@@ -51,13 +52,21 @@
   const menuEmptyState = document.getElementById('menuEmptyState');
   const goToCustomFromSearch = document.getElementById('goToCustomFromSearch');
 
+  const customFormCard = document.getElementById('customFormCard');
+  const customFormTitle = document.getElementById('customFormTitle');
+  const customFormDesc = document.getElementById('customFormDesc');
+  const editModeBadge = document.getElementById('editModeBadge');
   const customMenuForm = document.getElementById('customMenuForm');
   const customNameInput = document.getElementById('customName');
   const customPriceInput = document.getElementById('customPrice');
   const customQtyInput = document.getElementById('customQty');
+  const customQtyGroup = document.getElementById('customQtyGroup');
   const customCategorySelect = document.getElementById('customCategory');
+  const saveToMenuLabel = document.getElementById('saveToMenuLabel');
   const saveToMenuCheckbox = document.getElementById('saveToMenuCheckbox');
+  const customSubmitBtn = document.getElementById('customSubmitBtn');
   const saveOnlyToMenuBtn = document.getElementById('saveOnlyToMenuBtn');
+  const cancelEditBtn = document.getElementById('cancelEditBtn');
   const customQtyMinus = document.getElementById('customQtyMinus');
   const customQtyPlus = document.getElementById('customQtyPlus');
   const customNameError = document.getElementById('customNameError');
@@ -290,15 +299,95 @@
     return newMenu;
   }
 
+  function startEditCustomMenu(menuId) {
+    const menu = customMenus.find((m) => m.id === menuId);
+    if (!menu) return;
+
+    editingMenuId = menu.id;
+    switchTab('custom');
+
+    customFormCard.classList.add('is-editing');
+    editModeBadge.classList.remove('hidden');
+    customFormTitle.textContent = 'แก้ไขเมนูที่เพิ่มไว้';
+    customFormDesc.textContent = `กำลังแก้ไข "${menu.name}" สามารถเปลี่ยนชื่อ ราคา หรือหมวดหมู่ได้`;
+    customNameInput.value = menu.name;
+    customPriceInput.value = String(menu.price);
+    customCategorySelect.value = menu.category || 'เมนูเพิ่มเติม';
+    customNameError.textContent = '';
+    customPriceError.textContent = '';
+
+    customQtyGroup.classList.add('hidden');
+    saveToMenuLabel.classList.add('hidden');
+    saveOnlyToMenuBtn.classList.add('hidden');
+    cancelEditBtn.classList.remove('hidden');
+    customSubmitBtn.innerHTML = '<span>💾 บันทึกการแก้ไข</span>';
+
+    customFormCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    customNameInput.focus();
+  }
+
+  function cancelEditCustomMenu() {
+    editingMenuId = null;
+    customFormCard.classList.remove('is-editing');
+    editModeBadge.classList.add('hidden');
+    customFormTitle.textContent = 'เพิ่มชื่อเมนูและราคาด้วยตนเอง';
+    customFormDesc.textContent =
+      'กรอกรายละเอียดเมนูที่ต้องการ สามารถเพิ่มลงรายการสั่งทันที หรือบันทึกเก็บไว้ในเมนูร้านได้';
+
+    customQtyGroup.classList.remove('hidden');
+    saveToMenuLabel.classList.remove('hidden');
+    saveOnlyToMenuBtn.classList.remove('hidden');
+    cancelEditBtn.classList.add('hidden');
+    customSubmitBtn.innerHTML = '<span>➕ เพิ่มลงรายการสั่ง</span>';
+
+    resetCustomForm();
+  }
+
+  function updateCustomMenuRecord(menuId, name, price, category) {
+    const menu = customMenus.find((m) => m.id === menuId);
+    if (!menu) return false;
+
+    const oldName = menu.name;
+    const oldPrice = Number(menu.price);
+
+    menu.name = name;
+    menu.price = price;
+    menu.category = category;
+    menu.emoji = CATEGORY_EMOJIS[category] || '✨';
+
+    // Sync matching item in current order if present
+    order.forEach((item) => {
+      if (
+        item.id === menuId ||
+        (item.isCustom && item.name.toLowerCase() === oldName.toLowerCase() && Number(item.price) === oldPrice)
+      ) {
+        item.name = name;
+        item.price = price;
+      }
+    });
+
+    saveToStorage();
+    return true;
+  }
+
   function deleteSavedCustomMenu(menuId) {
     const idx = customMenus.findIndex((m) => m.id === menuId);
     if (idx === -1) return;
 
-    const removed = customMenus[idx].name;
+    const target = customMenus[idx];
+    if (!window.confirm(`ต้องการลบเมนู "${target.name}" ออกจากรายการเมนูใช่หรือไม่?`)) {
+      return;
+    }
+
     customMenus.splice(idx, 1);
+
+    if (editingMenuId === menuId) {
+      cancelEditCustomMenu();
+    }
+
     saveToStorage();
     renderAll();
-    showToast(`ลบ "${removed}" ออกจากเมนูที่บันทึกไว้แล้ว`);
+    showToast(`ลบ "${target.name}" ออกจากเมนูที่บันทึกไว้แล้ว`);
   }
 
   function resetCustomForm() {
@@ -362,7 +451,31 @@
                 <div class="menu-emoji" aria-hidden="true">${escapeHtml(menu.emoji || '🍽️')}</div>
                 <div class="menu-badges">
                   <span class="menu-cat-tag">${escapeHtml(menu.category)}</span>
-                  ${menu.isCustom ? '<span class="custom-tag">เพิ่มเอง</span>' : ''}
+                  ${
+                    menu.isCustom
+                      ? `
+                        <div class="menu-custom-controls">
+                          <span class="custom-tag">เพิ่มเอง</span>
+                          <button
+                            type="button"
+                            class="btn-card-mini"
+                            data-action="edit-custom-menu"
+                            data-menu-id="${escapeHtml(menu.id)}"
+                            title="แก้ไขเมนูนี้"
+                            aria-label="แก้ไข ${escapeHtml(menu.name)}"
+                          >✏️</button>
+                          <button
+                            type="button"
+                            class="btn-card-mini delete"
+                            data-action="delete-custom-menu"
+                            data-menu-id="${escapeHtml(menu.id)}"
+                            title="ลบเมนูนี้"
+                            aria-label="ลบ ${escapeHtml(menu.name)}"
+                          >🗑️</button>
+                        </div>
+                      `
+                      : ''
+                  }
                 </div>
               </div>
               <div class="menu-info" style="margin-top: 10px;">
@@ -422,6 +535,16 @@
                 data-menu-id="${escapeHtml(menu.id)}"
               >
                 + สั่ง
+              </button>
+              <button
+                type="button"
+                class="btn-icon"
+                data-action="edit-custom-menu"
+                data-menu-id="${escapeHtml(menu.id)}"
+                title="แก้ไขเมนูนี้"
+                aria-label="แก้ไข ${escapeHtml(menu.name)}"
+              >
+                ✏️
               </button>
               <button
                 type="button"
@@ -636,6 +759,10 @@
       updateOrderQty(btn.dataset.orderId, 1);
     } else if (action === 'dec-menu') {
       updateOrderQty(btn.dataset.orderId, -1);
+    } else if (action === 'edit-custom-menu') {
+      startEditCustomMenu(btn.dataset.menuId);
+    } else if (action === 'delete-custom-menu') {
+      deleteSavedCustomMenu(btn.dataset.menuId);
     }
   });
 
@@ -654,6 +781,14 @@
     const { isValid, name, price, qty, category } = validateCustomForm();
     if (!isValid) return;
 
+    if (editingMenuId) {
+      updateCustomMenuRecord(editingMenuId, name, price, category);
+      cancelEditCustomMenu();
+      renderAll();
+      showToast(`บันทึกการแก้ไข "${name}" แล้ว`);
+      return;
+    }
+
     let menuRecord = {
       id: `custom-order-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       name,
@@ -669,6 +804,10 @@
     addToOrder(menuRecord, qty);
     showToast(`เพิ่ม "${name}" (${qty} จาน) ลงรายการแล้ว`);
     resetCustomForm();
+  });
+
+  cancelEditBtn.addEventListener('click', () => {
+    cancelEditCustomMenu();
   });
 
   saveOnlyToMenuBtn.addEventListener('click', () => {
@@ -692,6 +831,8 @@
         addToOrder(menu, 1);
         showToast(`เพิ่ม "${menu.name}" ลงรายการแล้ว`);
       }
+    } else if (btn.dataset.action === 'edit-custom-menu') {
+      startEditCustomMenu(menuId);
     } else if (btn.dataset.action === 'delete-custom-menu') {
       deleteSavedCustomMenu(menuId);
     }
