@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ระบบสั่งอาหาร | Food Order App</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">🍜</span>
+        <div>
+          <h1>สั่งอาหารออนไลน์</h1>
+          <p class="brand-sub">เลือกจากเมนูที่มีอยู่แล้ว หรือเพิ่มชื่อเมนูและราคาด้วยตนเอง</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <span class="save-badge" id="saveStatus" title="บันทึกข้อมูลลงในเบราว์เซอร์อัตโนมัติ">
+          <span class="dot"></span> บันทึกอัตโนมัติ
+        </span>
+        <button type="button" class="btn-cart-mobile" id="scrollToOrderBtn" aria-label="ดูรายการที่สั่ง">
+          <span>🛒 รายการสั่ง</span>
+          <span class="cart-pill" id="mobileCartCount">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-layout">
+    <!-- Left Column: Menu & Custom Add -->
+    <section class="left-panel">
+      <!-- Mode Switcher Tabs -->
+      <div class="mode-tabs" role="tablist" aria-label="โหมดการเพิ่มอาหาร">
+        <button
+          type="button"
+          class="mode-tab active"
+          id="tabPreset"
+          role="tab"
+          aria-selected="true"
+          aria-controls="panelPreset"
+          data-tab="preset"
+        >
+          <span class="tab-icon">📋</span>
+          <span>เลือกจากเมนูอาหาร</span>
+        </button>
+        <button
+          type="button"
+          class="mode-tab"
+          id="tabCustom"
+          role="tab"
+          aria-selected="false"
+          aria-controls="panelCustom"
+          data-tab="custom"
+        >
+          <span class="tab-icon">✍️</span>
+          <span>เพิ่มเมนูและราคาเอง</span>
+        </button>
+      </div>
+
+      <!-- Panel 1: Preset Menu -->
+      <div class="tab-panel active" id="panelPreset" role="tabpanel" aria-labelledby="tabPreset">
+        <div class="card filter-card">
+          <div class="search-box">
+            <span class="search-icon" aria-hidden="true">🔍</span>
+            <input
+              type="text"
+              id="menuSearch"
+              placeholder="ค้นหาชื่อเมนู เช่น กะเพรา, ต้มยำ, ชาไทย..."
+              autocomplete="off"
+            >
+            <button type="button" id="clearSearchBtn" class="clear-search hidden" aria-label="ล้างคำค้นหา">✕</button>
+          </div>
+          <div class="category-pills" id="categoryPills" role="group" aria-label="หมวดหมู่อาหาร">
+            <!-- Rendered by JS -->
+          </div>
+        </div>
+
+        <div class="menu-grid" id="menuGrid">
+          <!-- Rendered by JS -->
+        </div>
+
+        <div class="empty-state hidden" id="menuEmptyState">
+          <div class="empty-emoji">🍽️</div>
+          <p>ไม่พบเมนูที่ค้นหา</p>
+          <button type="button" class="btn btn-secondary btn-sm" id="goToCustomFromSearch">
+            + เพิ่มเมนูนี้ด้วยตนเอง
+          </button>
+        </div>
+      </div>
+
+      <!-- Panel 2: Add Custom Menu -->
+      <div class="tab-panel" id="panelCustom" role="tabpanel" aria-labelledby="tabCustom">
+        <div class="card custom-form-card">
+          <div class="section-heading">
+            <h2>เพิ่มชื่อเมนูและราคาด้วยตนเอง</h2>
+            <p>กรอกรายละเอียดเมนูที่ต้องการ สามารถเพิ่มลงรายการสั่งทันที หรือบันทึกเก็บไว้ในเมนูร้านได้</p>
+          </div>
+
+          <form id="customMenuForm" novalidate>
+            <div class="form-grid">
+              <div class="form-group form-group-full">
+                <label for="customName">ชื่อเมนู <span class="required">*</span></label>
+                <input
+                  type="text"
+                  id="customName"
+                  placeholder="เช่น ข้าวไข่ข้นกุ้ง, ส้มตำปูปลาร้า..."
+                  maxlength="80"
+                  required
+                >
+                <span class="field-error" id="customNameError"></span>
+              </div>
+
+              <div class="form-group">
+                <label for="customPrice">ราคา (บาท) <span class="required">*</span></label>
+                <input
+                  type="number"
+                  id="customPrice"
+                  placeholder="เช่น 65"
+                  min="1"
+                  max="99999"
+                  step="any"
+                  required
+                >
+                <span class="field-error" id="customPriceError"></span>
+              </div>
+
+              <div class="form-group">
+                <label for="customQty">จำนวน (จาน/แก้ว)</label>
+                <div class="qty-input-group">
+                  <button type="button" class="qty-btn" id="customQtyMinus" aria-label="ลดจำนวน">−</button>
+                  <input type="number" id="customQty" value="1" min="1" max="999" required>
+                  <button type="button" class="qty-btn" id="customQtyPlus" aria-label="เพิ่มจำนวน">+</button>
+                </div>
+              </div>
+
+              <div class="form-group form-group-full">
+                <label for="customCategory">หมวดหมู่ (สำหรับบันทึกในเมนู)</label>
+                <select id="customCategory">
+                  <option value="อาหารจานเดียว">🍛 อาหารจานเดียว</option>
+                  <option value="กับข้าวและยำ">🍲 กับข้าวและยำ</option>
+                  <option value="ของทานเล่น">🍟 ของทานเล่น</option>
+                  <option value="เครื่องดื่ม">🧋 เครื่องดื่ม</option>
+                  <option value="ของหวาน">🍧 ของหวาน</option>
+                  <option value="เมนูเพิ่มเติม">✨ เมนูเพิ่มเติม</option>
+                </select>
+              </div>
+            </div>
+
+            <label class="checkbox-label">
+              <input type="checkbox" id="saveToMenuCheckbox" checked>
+              <span>บันทึกเมนูนี้เก็บไว้ในหน้า "เลือกจากเมนูอาหาร" ด้วย</span>
+            </label>
+
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary btn-lg">
+                <span>➕ เพิ่มลงรายการสั่ง</span>
+              </button>
+              <button type="button" class="btn btn-secondary" id="saveOnlyToMenuBtn">
+                <span>💾 บันทึกเฉพาะในเมนู</span>
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Custom Saved Menus Quick List -->
+        <div class="card saved-custom-card" id="savedCustomSection">
+          <div class="saved-custom-header">
+            <h3>เมนูที่คุณเพิ่มไว้เอง</h3>
+            <span class="badge" id="savedCustomCount">0 เมนู</span>
+          </div>
+          <div id="savedCustomList" class="saved-custom-list">
+            <!-- Rendered by JS -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Column: Summary & Order List -->
+    <aside class="right-panel" id="orderSection" aria-label="สรุปและรายการอาหารที่สั่ง">
+      <div class="sticky-sidebar">
+        <!-- Summary Dashboard -->
+        <div class="card summary-card">
+          <div class="card-header">
+            <h2>📊 สรุปรายการสั่งอาหาร</h2>
+          </div>
+
+          <div class="summary-stats">
+            <div class="stat-box">
+              <span class="stat-label">จำนวนเมนู</span>
+              <strong class="stat-value" id="statMenuCount">0</strong>
+              <span class="stat-unit">รายการ</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">จำนวนจาน</span>
+              <strong class="stat-value" id="statDishCount">0</strong>
+              <span class="stat-unit">จาน</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">ราคาเฉลี่ย</span>
+              <strong class="stat-value" id="statAvgPrice">฿0</strong>
+              <span class="stat-unit">ต่อจาน</span>
+            </div>
+            <div class="stat-box stat-total">
+              <span class="stat-label">ยอดรวมทั้งหมด</span>
+              <strong class="stat-value" id="statTotalPrice">฿0</strong>
+              <span class="stat-unit">บาท</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Order Items List -->
+        <div class="card order-card">
+          <div class="card-header order-header">
+            <h2>🛒 รายการที่สั่ง</h2>
+            <button type="button" class="btn-text-danger hidden" id="clearOrderBtn">
+              ล้างทั้งหมด
+            </button>
+          </div>
+
+          <div class="order-list" id="orderList">
+            <!-- Rendered by JS -->
+          </div>
+
+          <div class="empty-order" id="emptyOrderState">
+            <div class="empty-emoji">🛍️</div>
+            <p>ยังไม่มีรายการอาหาร</p>
+            <span>เลือกจากเมนูด้านซ้าย หรือเพิ่มเมนูเองได้เลย</span>
+          </div>
+
+          <div class="order-footer hidden" id="orderFooter">
+            <button type="button" class="btn btn-primary btn-block" id="copyOrderBtn">
+              📋 คัดลอกสรุปรายการสั่ง
+            </button>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Toast Notification -->
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
